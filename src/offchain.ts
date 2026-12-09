@@ -1,5 +1,5 @@
 import { ed25519 } from '@noble/curves/ed25519.js';
-import { base58, utf8, type TArg, type TRet } from '@scure/base';
+import { base58, utf8 } from '@scure/base';
 import * as P from 'micro-packed';
 import { deepFreeze, type CoderType as IDLCoderType } from './idl/index.ts';
 
@@ -7,7 +7,7 @@ import { deepFreeze, type CoderType as IDLCoderType } from './idl/index.ts';
 // This is compatible with solana-cli sign-offchain-message
 
 // Offchain "ascii" mode is limited to printable bytes; control characters stay in utf8 mode.
-const isAscii = (data: TArg<Uint8Array>) => {
+const isAscii = (data: Uint8Array) => {
   for (let i = 0; i < data.length; i++) {
     if (data[i] < 0x20 || data[i] > 0x7e) return false;
   }
@@ -18,7 +18,7 @@ const MAX_LEN_LEDGER = 1212;
 const MAX_LEN_EXTENDED = 65515;
 
 // Strict UTF-8 validation without allocating the decoded string.
-const isValidUtf8 = (data: TArg<Uint8Array>) => {
+const isValidUtf8 = (data: Uint8Array) => {
   for (let i = 0; i < data.length; i++) {
     const b = data[i];
     if (b <= 0x7f) continue;
@@ -71,13 +71,8 @@ type MessageType = {
 type OffchainHelpers = {
   Message: IDLCoderType<MessageType>;
   MessageRaw: IDLCoderType<MessageRawType>;
-  sign: (privateKey: TArg<Uint8Array>, msg: string, version?: 0) => string;
-  verify: (
-    signature: string,
-    publicKey: TArg<Uint8Array | string>,
-    msg: string,
-    version?: 0
-  ) => boolean;
+  sign: (privateKey: Uint8Array, msg: string, version?: 0) => string;
+  verify: (signature: string, publicKey: Uint8Array | string, msg: string, version?: 0) => boolean;
 };
 
 // Keep exported offchain byte inputs broad; micro-packed infers narrower buffers internally.
@@ -131,8 +126,7 @@ const MessageRaw: IDLCoderType<P.UnwrapCoder<typeof MessageRawCodec>> = /* @__PU
 );
 
 const MessageCodec: P.CoderType<MessageType> = /* @__PURE__ */ P.apply(MessageRaw, {
-  encode(from: TArg<MessageRawType>): TRet<MessageType> {
-    from = from as MessageRawType;
+  encode(from: MessageRawType): MessageType {
     const { msg, format } = from.version.data;
     const long = msg.length > MAX_LEN_LEDGER;
     // Solana SDK uses ascii mode only within the Ledger cutoff; longer printable ASCII is
@@ -141,10 +135,9 @@ const MessageCodec: P.CoderType<MessageType> = /* @__PURE__ */ P.apply(MessageRa
       throw new Error('Offchain.Message: non-extended utf8 message');
     if (!long && isAscii(msg) && format !== 'ascii')
       throw new Error('Offchain.Message: non-ascii encoding of ascii message');
-    return { version: from.version.TAG, msg: utf8.encode(msg) } as TRet<MessageType>;
+    return { version: from.version.TAG, msg: utf8.encode(msg) };
   },
-  decode(to: TArg<MessageType>): TRet<MessageRawType> {
-    to = to as MessageType;
+  decode(to: MessageType): MessageRawType {
     // High-level offchain messages only support v0; malformed versions otherwise encode as v0.
     if (!to || typeof to !== 'object' || Array.isArray(to))
       throw new Error('Offchain.Message: message must be an object');
@@ -157,7 +150,7 @@ const MessageCodec: P.CoderType<MessageType> = /* @__PURE__ */ P.apply(MessageRa
     return {
       magic: undefined,
       version: { TAG: 0 as const, data: { format, msg: new Uint8Array(bytes) } },
-    } as TRet<MessageRawType>;
+    };
   },
 } as any) as unknown as P.CoderType<MessageType>;
 const Message: IDLCoderType<P.UnwrapCoder<typeof MessageCodec>> = /* @__PURE__ */ deepFreeze(
@@ -177,13 +170,13 @@ const Message: IDLCoderType<P.UnwrapCoder<typeof MessageCodec>> = /* @__PURE__ *
  * );
  * ```
  */
-export const Offchain: TRet<OffchainHelpers> = /* @__PURE__ */ deepFreeze({
+export const Offchain: OffchainHelpers = /* @__PURE__ */ deepFreeze({
   Message,
   MessageRaw,
-  sign(privateKey: TArg<Uint8Array>, msg: string, version: 0 = 0) {
+  sign(privateKey: Uint8Array, msg: string, version: 0 = 0) {
     return base58.encode(ed25519.sign(Message.encode({ version, msg }), privateKey));
   },
-  verify(signature: string, publicKey: TArg<Uint8Array | string>, msg: string, version: 0 = 0) {
+  verify(signature: string, publicKey: Uint8Array | string, msg: string, version: 0 = 0) {
     // Accept either raw 32-byte public keys or base58-encoded Solana addresses.
     if (typeof publicKey === 'string') publicKey = base58.decode(publicKey);
     return ed25519.verify(base58.decode(signature), Message.encode({ version, msg }), publicKey, {

@@ -1,5 +1,4 @@
 import { ASSOCIATED_TOKEN_PROGRAM, Decimal, parseInstruction, SYS_PROGRAM } from './index.ts';
-import type { TArg } from '@scure/base';
 import { deepFreeze } from './idl/index.ts';
 import type { Instruction } from './index.ts';
 
@@ -85,10 +84,7 @@ const hints: Record<
  * );
  * ```
  */
-export function hintInstruction(
-  instruction: TArg<Instruction>,
-  tl: TokenList = {}
-): string | undefined {
+export function hintInstruction(instruction: Instruction, tl: TokenList = {}): string | undefined {
   if (!instruction || typeof instruction !== 'object')
     throw new Error('hintInstruction: instruction must be an object');
   if (typeof instruction.program !== 'string')
