@@ -35,7 +35,7 @@ sol.MessageRaw.decode(broadBytes);
 Offchain.MessageRaw.decode(broadBytes);
 const typeTestBytesCoder = idl.mapType({ kind: 'bytesTypeNode' }, {});
 assertType<NarrowBytes>(typeTestBytesCoder.encode(broadBytes));
-assertType<NarrowBytes>(typeTestBytesCoder.decode(broadBytes));
+assertType<idl.Bytes>(typeTestBytesCoder.decode(broadBytes));
 const typeTestIDL = idl.defineIDL({
   kind: 'rootNode',
   program: {
@@ -57,7 +57,7 @@ const typeTestIDL = idl.defineIDL({
   additionalPrograms: [],
 });
 assertType<NarrowBytes>(typeTestIDL.demo.program.accounts.coders.bytes.encode(broadBytes));
-assertType<NarrowBytes>(typeTestIDL.demo.program.accounts.coders.bytes.decode(broadBytes));
+assertType<idl.Bytes>(typeTestIDL.demo.program.accounts.coders.bytes.decode(broadBytes));
 
 assertType<number>(
   1 as any as idl.GetType<{

@@ -1,5 +1,5 @@
 import { ed25519 } from '@noble/curves/ed25519.js';
-import { base58, base64, hex, type TArg, type TRet } from '@scure/base';
+import { base58, base64, hex } from '@scure/base';
 import * as P from 'micro-packed';
 import {
   type AccountDefinitions,
@@ -92,14 +92,14 @@ export type Instruction = {
   /** Raw instruction data bytes. */
   data: Bytes;
 };
-const instructionInput = (inst: TArg<Instruction>): TRet<Instruction> => {
+const instructionInput = (inst: Instruction): Instruction => {
   // Public helpers share this root guard, rejecting malformed instructions before property reads.
   if (!inst || typeof inst !== 'object') throw new Error('SOL.tx: instruction must be an object');
   if (typeof inst.program !== 'string')
     throw new Error('SOL.tx: instruction program must be a string');
   if (!Array.isArray(inst.keys)) throw new Error('SOL.tx: instruction keys must be an array');
   if (!(inst.data instanceof Uint8Array)) throw new Error('SOL.tx: instruction data must be bytes');
-  return inst as TRet<Instruction>;
+  return inst;
 };
 
 /** High-level Solana message representation. */
@@ -254,14 +254,13 @@ const MessageRawCoder: P.CoderType<MessageRawType> = /* @__PURE__ */ P.tag(Messa
  * });
  * ```
  */
-export const MessageRaw: TRet<IDLCoderType<MessageRawType>> = /* @__PURE__ */ deepFreeze(
+export const MessageRaw: IDLCoderType<MessageRawType> = /* @__PURE__ */ deepFreeze(
   MessageRawCoder as IDLCoderType<MessageRawType>
 );
 
 type Version = MessageRawType['TAG'];
 
-const getAccountKeys = (msg: TArg<MessageRawType>) => {
-  msg = msg as MessageRawType;
+const getAccountKeys = (msg: MessageRawType) => {
   const accounts: Account[] = [];
   const keys = msg.data.keys;
   const header = msg.data.header;
@@ -459,8 +458,9 @@ const MessageCoder: P.Coder<MessageRawType, MessageType> = {
  * ```
  */
 const MessageCodec: P.CoderType<MessageType> = /* @__PURE__ */ P.apply(MessageRaw, MessageCoder);
-export const Message: TRet<IDLCoderType<P.UnwrapCoder<typeof MessageCodec>>> =
-  /* @__PURE__ */ deepFreeze(MessageCodec as IDLCoderType<P.UnwrapCoder<typeof MessageCodec>>);
+export const Message: IDLCoderType<P.UnwrapCoder<typeof MessageCodec>> = /* @__PURE__ */ deepFreeze(
+  MessageCodec as IDLCoderType<P.UnwrapCoder<typeof MessageCodec>>
+);
 
 // Ed25519 transaction signatures are fixed 64-byte R||S values on the wire.
 const SignatureStruct: P.CoderType<Bytes> = /* @__PURE__ */ P.bytes(
@@ -484,8 +484,7 @@ const TransactionRawStruct: P.CoderType<TransactionRawType> = /* @__PURE__ */ P.
   signatures: Signatures,
   msg: MessageRaw,
 }) as unknown as P.CoderType<TransactionRawType>;
-const checkSignatureCount = (tx: TArg<TransactionRawType>): TRet<TransactionRawType> => {
-  tx = tx as TransactionRawType;
+const checkSignatureCount = (tx: TransactionRawType): TransactionRawType => {
   // Raw transactions serialize exactly one signature slot for each required signer, even when
   // unsigned slots are zero-filled.
   if (tx.signatures.length !== tx.msg.data.header.requiredSignatures)
@@ -493,7 +492,7 @@ const checkSignatureCount = (tx: TArg<TransactionRawType>): TRet<TransactionRawT
   // Raw transaction helpers bypass Message, so validate embedded message headers and compiled
   // indexes here.
   MessageCoder.encode(tx.msg);
-  return tx as TRet<TransactionRawType>;
+  return tx;
 };
 /**
  * Low-level coder for raw transactions.
@@ -542,7 +541,7 @@ const TransactionRawCodec: P.CoderType<TransactionRawType> = /* @__PURE__ */ P.a
  * });
  * ```
  */
-export const TransactionRaw: TRet<IDLCoderType<P.UnwrapCoder<typeof TransactionRawCodec>>> =
+export const TransactionRaw: IDLCoderType<P.UnwrapCoder<typeof TransactionRawCodec>> =
   /* @__PURE__ */ deepFreeze(
     TransactionRawCodec as IDLCoderType<P.UnwrapCoder<typeof TransactionRawCodec>>
   );
@@ -570,18 +569,16 @@ type TransactionType = {
 };
 // P.apply sees the raw coder's narrower byte details; the public shape stays on `Bytes`.
 const TransactionCodec: P.CoderType<TransactionType> = /* @__PURE__ */ P.apply(TransactionRaw, {
-  encode(from: TArg<TransactionRawType>): TRet<TransactionType> {
-    from = from as TransactionRawType;
+  encode(from: TransactionRawType): TransactionType {
     const { signatures, msg } = from;
     if (signatures.length !== msg.data.header.requiredSignatures)
       throw new Error('SOL.tx: not enough signatures');
     return {
       signatures: Object.fromEntries(signatures.map((i, j) => [msg.data.keys[j], i])),
       msg: MessageCoder.encode(msg),
-    } as TRet<TransactionType>;
+    };
   },
-  decode(to: TArg<TransactionType>): TRet<TransactionRawType> {
-    to = to as TransactionType;
+  decode(to: TransactionType): TransactionRawType {
     if (!to || typeof to !== 'object' || Array.isArray(to))
       throw new Error('SOL.tx: transaction must be an object');
     const raw = MessageCoder.decode(to.msg);
@@ -600,7 +597,7 @@ const TransactionCodec: P.CoderType<TransactionType> = /* @__PURE__ */ P.apply(T
       // address);
       signatures.push(sig === undefined ? new Uint8Array(64) : sig);
     }
-    return { signatures, msg: raw } as TRet<TransactionRawType>;
+    return { signatures, msg: raw };
   },
 } as any) as unknown as P.CoderType<TransactionType>;
 /**
@@ -620,7 +617,7 @@ const TransactionCodec: P.CoderType<TransactionType> = /* @__PURE__ */ P.apply(T
  * });
  * ```
  */
-export const Transaction: TRet<IDLCoderType<P.UnwrapCoder<typeof TransactionCodec>>> =
+export const Transaction: IDLCoderType<P.UnwrapCoder<typeof TransactionCodec>> =
   /* @__PURE__ */ deepFreeze(
     TransactionCodec as IDLCoderType<P.UnwrapCoder<typeof TransactionCodec>>
   );
@@ -737,7 +734,7 @@ type ProgramsBase = GetTypeIDL<typeof SystemIDL> &
   GetTypeIDL<typeof ComputeBudgetIDL> &
   GetTypeIDL<typeof ConfigIDL> &
   GetTypeIDL<typeof MemoIDL>;
-interface Programs extends TRet<ProgramsBase> {}
+interface Programs extends ProgramsBase {}
 type SystemEncoders = Programs['system']['program']['instructions']['encoders'];
 type TokenEncoders = Programs['token']['program']['instructions']['encoders'];
 type Token2022Encoders = Programs['token-2022']['program']['instructions']['encoders'];
@@ -1019,7 +1016,7 @@ const ACCOUNTS_DECODE: Record<string, any> = /* @__PURE__ */ (() => ({
  * const parsed = decodeAccount(SYS_PROGRAM, data);
  * ```
  */
-export function decodeAccount(contract: string, data: TArg<Bytes>): unknown {
+export function decodeAccount(contract: string, data: Bytes): unknown {
   if (ACCOUNTS_DECODE[contract] === undefined) throw new Error('unknown contract');
   return removeUndefined(ACCOUNTS_DECODE[contract](data));
 }
@@ -1055,7 +1052,7 @@ const REGISTRY: Record<string, any> = /* @__PURE__ */ (() => ({
  * );
  * ```
  */
-export function parseInstruction(instruction: TArg<Instruction>): unknown {
+export function parseInstruction(instruction: Instruction): unknown {
   instruction = instructionInput(instruction);
   if (REGISTRY[instruction.program] === undefined) throw new Error('unknown contract');
   return removeUndefined(REGISTRY[instruction.program](instruction));
@@ -1099,7 +1096,7 @@ type TxData = Bytes | string;
  * verifyTx(signTx(privateKey, tx)[1]);
  * ```
  */
-export function verifyTx(tx: TArg<TxData>) {
+export function verifyTx(tx: TxData) {
   if (typeof tx === 'string') tx = base64.decode(tx);
   if (tx.length > MAX_TX_SIZE) throw new Error('sol: transaction too big');
   const raw = TransactionRaw.decode(tx);
@@ -1133,7 +1130,7 @@ export function verifyTx(tx: TArg<TxData>) {
  * );
  * ```
  */
-export function getPublicKey(privateKey: TArg<Bytes>): TRet<Bytes> {
+export function getPublicKey(privateKey: Bytes): Uint8Array<ArrayBuffer> {
   return ed25519.getPublicKey(privateKey);
 }
 
@@ -1151,7 +1148,7 @@ export function getPublicKey(privateKey: TArg<Bytes>): TRet<Bytes> {
  * getAddress(hex.decode('000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'));
  * ```
  */
-export function getAddress(privateKey: TArg<Bytes>): string {
+export function getAddress(privateKey: Bytes): string {
   const publicKey = getPublicKey(privateKey);
   return base58.encode(publicKey);
 }
@@ -1179,7 +1176,7 @@ type PrivateKeyFormat = 'base58' | 'hex' | 'array';
  * ```
  */
 export function formatPrivate(
-  privateKey: TArg<Bytes>,
+  privateKey: Bytes,
   format: PrivateKeyFormat = 'base58'
 ): string | number[] {
   const publicKey = getPublicKey(privateKey);
@@ -1216,7 +1213,7 @@ export function formatPrivate(
  * );
  * ```
  */
-export function formatPublic(publicKey: TArg<Bytes>): string {
+export function formatPublic(publicKey: Bytes): string {
   return base58.encode(publicKey);
 }
 
@@ -1233,8 +1230,8 @@ export function formatPublic(publicKey: TArg<Bytes>): string {
  * const publicKey = parseAddress('11111111111111111111111111111111');
  * ```
  */
-export function parseAddress(address: string): TRet<Bytes> {
-  return base58.decode(address) as TRet<Bytes>;
+export function parseAddress(address: string): Uint8Array<ArrayBuffer> {
+  return base58.decode(address);
 }
 
 /**
@@ -1267,9 +1264,9 @@ export function parseAddress(address: string): TRet<Bytes> {
  */
 export function createTx(
   address: string,
-  instructions: TArg<Instruction[]>,
+  instructions: Instruction[],
   blockhash: string,
-  version: TArg<Version> = 0
+  version: Version = 0
 ): string {
   // createTx checks emptiness before Message.encode, so malformed lists need the same
   // public-boundary guard here.
@@ -1313,7 +1310,7 @@ export function createTransferSol(
   to: string,
   amount: bigint,
   blockhash: string,
-  version: TArg<Version> = 0
+  version: Version = 0
 ): string {
   return createTx(
     from,
@@ -1359,7 +1356,7 @@ export function createTokenTransfer(
   amount: bigint,
   blockhash: string,
   tokenProgram: string = TOKEN_PROGRAM,
-  version: TArg<Version> = 0
+  version: Version = 0
 ): string {
   if (TOKENS_ENCODE[tokenProgram] === undefined) throw new Error('unknown program');
   return createTx(
@@ -1423,7 +1420,7 @@ export function createTokenTransferChecked(
   decimals: number,
   blockhash: string,
   tokenProgram: string = TOKEN_PROGRAM,
-  version: TArg<Version> = 0
+  version: Version = 0
 ): string {
   if (TOKENS_ENCODE[tokenProgram] === undefined) throw new Error('unknown program');
   return createTx(
@@ -1478,7 +1475,7 @@ export function createTokenTransferChecked(
  * const [sig, signedTx] = signTx(privateKey, tx);
  * ```
  */
-export function signTx(privateKey: TArg<Bytes>, data: TArg<TxData>): [string, string] {
+export function signTx(privateKey: Bytes, data: TxData): [string, string] {
   if (typeof data === 'string') data = base64.decode(data);
   const address = getAddress(privateKey);
   const raw = TransactionRaw.decode(data);
@@ -1514,7 +1511,7 @@ export function signTx(privateKey: TArg<Bytes>, data: TArg<TxData>): [string, st
  * );
  * ```
  */
-export function signBytes(privateKey: TArg<Uint8Array>, msg: TArg<Uint8Array>): string {
+export function signBytes(privateKey: Uint8Array, msg: Uint8Array): string {
   return base58.encode(ed25519.sign(msg, privateKey));
 }
 /**
@@ -1539,8 +1536,8 @@ export function signBytes(privateKey: TArg<Uint8Array>, msg: TArg<Uint8Array>): 
  */
 export function verifyBytes(
   signature: string,
-  publicKey: TArg<Uint8Array | string>,
-  msg: TArg<Uint8Array>
+  publicKey: Uint8Array | string,
+  msg: Uint8Array
 ): boolean {
   if (typeof publicKey === 'string') publicKey = base58.decode(publicKey);
   return ed25519.verify(base58.decode(signature), msg, publicKey, { zip215: false });

@@ -1,7 +1,7 @@
 import { ed25519 } from '@noble/curves/ed25519.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { concatBytes, isBytes } from '@noble/hashes/utils.js';
-import { base16, base58, base64, utf8, type TArg, type TRet } from '@scure/base';
+import { base16, base58, base64, utf8 } from '@scure/base';
 import * as P from 'micro-packed';
 import type { Instruction } from '../index.ts';
 import { aarray, astring } from '../utils.ts';
@@ -83,17 +83,10 @@ export const Decimal: P.Coder<bigint, string> = /* @__PURE__ */ deepFreeze(
 );
 /** Generic byte-array type used across IDL helpers. */
 export type Bytes = Uint8Array;
-/** Public coder type with byte outputs narrowed for TS generic Uint8Array compatibility. */
-export type CoderType<T> = TRet<
-  Omit<P.CoderType<T>, 'decode' | 'decodeStream' | 'encode' | 'encodeStream'> & {
-    encode: (data: TArg<T>) => TRet<Uint8Array>;
-    decode: (data: TArg<Uint8Array>, opts?: P.ReaderOpts) => TRet<T>;
-    encodeStream: (w: P.Writer, value: TArg<T>) => void;
-    decodeStream: (r: P.Reader) => TRet<T>;
-  }
->;
+/** Public coder type alias matching `micro-packed`. */
+export type CoderType<T> = P.CoderType<T>;
 
-const b58 = (): TRet<CoderType<string>> => {
+const b58 = (): CoderType<string> => {
   const inner = P.bytes(32);
   return P.wrap({
     size: inner.size,
@@ -115,7 +108,7 @@ const b58 = (): TRet<CoderType<string>> => {
  * const decoded = shortU16.decode(encoded); // 300
  * ```
  */
-export const shortU16: TRet<CoderType<number>> = /* @__PURE__ */ deepFreeze(
+export const shortU16: CoderType<number> = /* @__PURE__ */ deepFreeze(
   /* @__PURE__ */ P.wrap({
     encodeStream: (w: P.Writer, value: number) => {
       if (!Number.isSafeInteger(value) || value < 0)
@@ -150,7 +143,7 @@ export const shortU16: TRet<CoderType<number>> = /* @__PURE__ */ deepFreeze(
  * const owner = pubKey.decode(pubKey.encode('11111111111111111111111111111111'));
  * ```
  */
-export const pubKey: TRet<CoderType<string>> = /* @__PURE__ */ deepFreeze(/* @__PURE__ */ b58());
+export const pubKey: CoderType<string> = /* @__PURE__ */ deepFreeze(/* @__PURE__ */ b58());
 const _0n = /* @__PURE__ */ BigInt(0);
 
 function mod(a: bigint, b: bigint = ed25519.Point.Fp.ORDER) {
@@ -169,7 +162,7 @@ function mod(a: bigint, b: bigint = ed25519.Point.Fp.ORDER) {
  * const isAddress = isOnCurve('11111111111111111111111111111111');
  * ```
  */
-export function isOnCurve(bytes: TArg<Bytes | string>): boolean {
+export function isOnCurve(bytes: Bytes | string): boolean {
   if (typeof bytes === 'string') bytes = base58.decode(bytes);
   try {
     // noble-ed25519 checks that publicKey is < P, but dalek does not, so reduce modulo P.
@@ -199,7 +192,7 @@ export function isOnCurve(bytes: TArg<Bytes | string>): boolean {
  * const vault = programAddress('11111111111111111111111111111111', Uint8Array.of(1, 2, 3));
  * ```
  */
-export function programAddress(program: string, ...seeds: TArg<Bytes[]>): string {
+export function programAddress(program: string, ...seeds: Bytes[]): string {
   const programBytes = base58.decode(program);
   if (programBytes.length !== 32)
     throw new RangeError('SOL.programAddress: program id must decode to 32 bytes');
@@ -321,7 +314,7 @@ function remainder<T>(inner: P.CoderType<T>): P.CoderType<T | undefined> {
   }) as P.CoderType<T | undefined>;
 }
 
-function prefix<T>(inner: P.CoderType<T>, prefix: TArg<Uint8Array>): P.CoderType<T> {
+function prefix<T>(inner: P.CoderType<T>, prefix: Uint8Array): P.CoderType<T> {
   return P.wrap({
     // Hidden prefix bytes are value-hidden, not byte-hidden, so fixed-size metadata must include
     // them.
@@ -338,7 +331,7 @@ function prefix<T>(inner: P.CoderType<T>, prefix: TArg<Uint8Array>): P.CoderType
   });
 }
 
-function postfix<T>(inner: P.CoderType<T>, postfix: TArg<Uint8Array>): P.CoderType<T> {
+function postfix<T>(inner: P.CoderType<T>, postfix: Uint8Array): P.CoderType<T> {
   return P.wrap({
     // Hidden suffix bytes are value-hidden, not byte-hidden, so fixed-size metadata must include
     // them.
@@ -447,7 +440,7 @@ function parseValueInt<
   T extends DefaultValue,
   PT extends ArrLike<PDAType>,
   DT extends DefinedTypes,
->(value: T, _pdas: TArg<PDAs<PT, DT>>, _dt: DT) {
+>(value: T, _pdas: PDAs<PT, DT>, _dt: DT) {
   // Everything is bigint, except things that used as counters (array length/etc)
   if (value.kind === 'numberValueNode') return value.number;
   if (value.kind === 'noneValueNode') return undefined;
@@ -488,7 +481,7 @@ const IGNORE_DEFAULT = [
 function parseValue<T extends BasicType, PT extends ArrLike<PDAType>, DT extends DefinedTypes>(
   node: T,
   val: any,
-  pdas: TArg<PDAs<PT, DT>>,
+  pdas: PDAs<PT, DT>,
   dt: DT
 ) {
   if (node.defaultValue) {
@@ -879,7 +872,7 @@ const types: Record<string, (type: any, dt: DefinedTypes) => P.CoderType<any>> =
   structTypeNode: <T extends StructType, DT extends DefinedTypes>(
     type: T,
     dt: DT
-  ): TRet<P.CoderType<GetTypeStruct<T, DT>>> =>
+  ): P.CoderType<GetTypeStruct<T, DT>> =>
     // Preserve IDL field order; plain objects reorder numeric-like names before P.struct can see
     // them.
     orderedStruct(
@@ -1016,7 +1009,7 @@ const orderedStruct = (fields: readonly (readonly [string, P.CoderType<any>])[])
 export function mapType<T extends BasicType, DT extends DefinedTypes>(
   type: T,
   dt: DT
-): TRet<CoderType<GetType<T, DT>>> {
+): CoderType<GetType<T, DT>> {
   if (!P.utils.isPlainObject(type))
     throw new TypeError('"type" expected object, got type=' + typeof type);
   // Public callers use the returned coder directly; exposing only the decoded value type breaks
@@ -1123,7 +1116,7 @@ export function parsePDAs<T extends ArrLike<PDAType>, DT extends DefinedTypes = 
   program: string,
   pda: T,
   dt: DT = {} as DT
-): TRet<PDAs<T, DT>> {
+): PDAs<T, DT> {
   astring(program, 'program');
   if (!Array.isArray(pda)) throw new TypeError('"pda" expected array, got type=' + typeof pda);
   const res: Record<string, any> = {};
@@ -1211,7 +1204,7 @@ export type GetTypeArguments<T extends ArrLike<Argument>, DT extends DefinedType
 function parseArguments<T extends ArrLike<Argument>, DT extends DefinedTypes>(
   args: T,
   types: DT
-): TRet<CoderType<GetTypeArguments<T, DT>>> {
+): CoderType<GetTypeArguments<T, DT>> {
   const fields = [];
   const seen = new Set<string>();
   for (const a of args) {
@@ -1263,7 +1256,7 @@ function decodeDiscriminators(
   node: any,
   types: DefinedTypes
 ) {
-  return (data: TArg<Uint8Array>, opts?: P.ReaderOpts) => {
+  return (data: Uint8Array, opts?: P.ReaderOpts) => {
     // This is slower and worse than previous version via tag, but significantly more flexible
     for (const d of discriminators) {
       if (d.kind === 'sizeDiscriminatorNode' && data.length !== d.size) return DECODER_MISS;
@@ -1282,11 +1275,11 @@ function decodeDiscriminators(
   };
 }
 
-function buildDecoder<
-  T extends Record<string, (data: TArg<Uint8Array>, opts?: P.ReaderOpts) => any>,
->(decoders: T) {
+function buildDecoder<T extends Record<string, (data: Uint8Array, opts?: P.ReaderOpts) => any>>(
+  decoders: T
+) {
   // TODO: P.match?
-  return (data: TArg<Uint8Array>, opts?: P.ReaderOpts) => {
+  return (data: Uint8Array, opts?: P.ReaderOpts) => {
     for (const [name, decoder] of Object.entries(decoders)) {
       const value = decoder(data, opts);
       if (value !== DECODER_MISS) return { TAG: name, data: value };
@@ -1356,8 +1349,8 @@ export type ParsedInstructions<
   /** Instruction encoders keyed by instruction name. */
   encoders: {
     [K in T[number]['name']]: (
-      inst: TArg<GetInstructionArgs<Extract<T[number], { name: K }>, DT>>
-    ) => TRet<Instruction>;
+      inst: GetInstructionArgs<Extract<T[number], { name: K }>, DT>
+    ) => Instruction;
   };
   /**
    * Instruction decoder for the owning program.
@@ -1365,14 +1358,14 @@ export type ParsedInstructions<
    * @param opts - Optional reader settings. See {@link P.ReaderOpts}.
    * @returns Decoded instruction tagged with its instruction name.
    */
-  decoder: (inst: TArg<Instruction>, opts?: P.ReaderOpts) => DecodedInstruction<T[number], DT>;
+  decoder: (inst: Instruction, opts?: P.ReaderOpts) => DecodedInstruction<T[number], DT>;
 };
 
 function parseInstructions<
   T extends ArrLike<ProgramInstruction>,
   P extends PDAs<any, DT>,
   DT extends DefinedTypes,
->(instructions: T, types: DT, pdas: P, contract: string): TRet<ParsedInstructions<T, DT>> {
+>(instructions: T, types: DT, pdas: P, contract: string): ParsedInstructions<T, DT> {
   const encoders: Record<string, any> = {};
   const decoders: Record<string, any> = {};
   const instNames: Record<string, ProgramInstruction> = {};
@@ -1422,7 +1415,7 @@ function parseInstructions<
     }
     const type = (parseArguments as any)(i.arguments, types) as any;
     instNames[i.name] = i;
-    encoders[i.name] = (inst: any): TRet<Instruction> => {
+    encoders[i.name] = (inst: any): Instruction => {
       const data = type.encode(inst);
       // Keep sibling account metadata available when resolving accountValueNode defaults.
       const keys = i.accounts.map((account) => ({
@@ -1448,7 +1441,7 @@ function parseInstructions<
     decoders[i.name] = decodeDiscriminators(i.discriminators || [], type, i, types);
   }
   const decoderData = buildDecoder(decoders);
-  const decoder = (inst: TArg<Instruction>, opts?: P.ReaderOpts) => {
+  const decoder = (inst: Instruction, opts?: P.ReaderOpts) => {
     // Generated decoders are public too; validate roots here, not only in parseInstruction().
     if (!inst || typeof inst !== 'object') throw new Error('instruction must be an object');
     if (typeof inst.program !== 'string') throw new Error('instruction program must be a string');
@@ -1530,7 +1523,7 @@ export type AccountDefinitions<T extends ArrLike<ContractAccount>, DT extends De
    * @param opts - Optional reader settings. See {@link P.ReaderOpts}.
    * @returns Decoded account tagged with the matching account name.
    */
-  decoder: (data: TArg<Uint8Array>, opts?: P.ReaderOpts) => TRet<DecodedAccount<T, DT>>;
+  decoder: (data: Uint8Array, opts?: P.ReaderOpts) => DecodedAccount<T, DT>;
 };
 
 /**
@@ -1555,7 +1548,7 @@ export type AccountDefinitions<T extends ArrLike<ContractAccount>, DT extends De
 export function defineAccounts<T extends ArrLike<ContractAccount>, DT extends DefinedTypes>(
   accounts: T,
   types: DT
-): TRet<AccountDefinitions<T, DT>> {
+): AccountDefinitions<T, DT> {
   aarray(accounts, 'accounts');
   const coders: Record<string, any> = {};
   const decoders: Record<string, any> = {};
@@ -1579,7 +1572,7 @@ export function defineAccounts<T extends ArrLike<ContractAccount>, DT extends De
     decoders[a.name] = decodeDiscriminators(a.discriminators || [], type, a, types);
   }
   const decoderData = buildDecoder(decoders);
-  const decoder = (data: TArg<Uint8Array>, opts?: P.ReaderOpts) => {
+  const decoder = (data: Uint8Array, opts?: P.ReaderOpts) => {
     // Account decoders are public entrypoints; reject malformed roots before byte-reader setup.
     if (!(data instanceof Uint8Array)) throw new Error('account data must be bytes');
     return decoderData(data, opts);
@@ -1629,7 +1622,7 @@ type GetTypeProgram<P extends Program> = {
  * const contract = program.contract;
  * ```
  */
-export function defineProgram<P extends Program>(p: P): TRet<GetTypeProgram<P>> {
+export function defineProgram<P extends Program>(p: P): GetTypeProgram<P> {
   if (!P.utils.isPlainObject(p)) throw new TypeError('"p" expected object, got type=' + typeof p);
   if (p.kind !== 'programNode') throw new Error('idl: wrong program node');
   // Child helpers own section-specific validation; defineProgram only wires their results together.
@@ -1691,7 +1684,7 @@ export type GetTypeIDL<T extends IDL> = {
  * const contract = idl.demo.program.contract;
  * ```
  */
-export function defineIDL<T extends IDL>(idl: T): TRet<GetTypeIDL<T>> {
+export function defineIDL<T extends IDL>(idl: T): GetTypeIDL<T> {
   if (!P.utils.isPlainObject(idl))
     throw new TypeError('"idl" expected object, got type=' + typeof idl);
   if (idl.kind !== 'rootNode') throw new Error('idl: wrong root node');
@@ -1709,5 +1702,5 @@ export function defineIDL<T extends IDL>(idl: T): TRet<GetTypeIDL<T>> {
     seen.add(program.name);
     res[idl.program.name].additionalPrograms[program.name] = defineProgram(program);
   }
-  return deepFreeze(res) as TRet<GetTypeIDL<T>>;
+  return deepFreeze(res) as GetTypeIDL<T>;
 }
