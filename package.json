@@ -18,7 +18,7 @@
     "@paulmillr/jsbt": "0.7.3",
     "@types/node": "26.3.0",
     "bismar": "0.1.9",
-    "micro-ftch": "1.2.0",
+    "micro-ftch": "1.2.1",
     "prettier": "3.9.6",
     "typescript": "7.0.2"
   },
