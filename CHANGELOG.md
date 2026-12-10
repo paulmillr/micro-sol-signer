@@ -1,7 +1,11 @@
 # Changelog for micro-sol-signer
 
-## Unreleased (2026-08-27)
+## 0.9.0 (unreleased)
 
+- Massively simplify types. **Requires typescript 5.7+.** All input and return types
+  have dropped temporary TArg / TRet wrappers, which ensured work on older typescript 5.6.
+- Upgrade noble-curves and noble-hashes to 2.5.0
+- Upgrade scure-base to 2.5.1 and micro-packed to 0.12.0
 - **May 2026 self-audit** (all files): hardened parsing, validation and network (RPC) code
 - Improved error messages and type checks
 - Added massive amounts of documentation everywhere
