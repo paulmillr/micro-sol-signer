@@ -1022,42 +1022,46 @@ const checkTxTransfers = (tx: TxTransfers, title: string): void => {
  */
 export function calcTransfersDiff(transfers: TxTransfers[]): (TxTransfers & Balances)[] {
   transfers = aarray(transfers, 'transfers', checkTxTransfers);
-  const balances: Record<string, bigint> = {};
-  const tokenBalances: Record<string, Record<string, bigint>> = {};
+  const setOwn = <V>(obj: Record<string, V>, key: string, value: V) => {
+    if (key in Object.prototype) {
+      Object.defineProperty(obj, key, {
+        value,
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
+    } else {
+      obj[key] = value;
+    }
+  };
+  const addBalance = (map: Record<string, bigint>, key: string, delta: bigint) => {
+    const prev = Object.hasOwn(map, key) ? map[key] : _0n;
+    setOwn(map, key, prev + delta);
+  };
+  const cloneRecord = <V>(src: Record<string, V>): Record<string, V> => {
+    const out: Record<string, V> = {};
+    for (const [k, v] of Object.entries(src)) setOwn(out, k, v);
+    return out;
+  };
+  const balances: Record<string, bigint> = Object.create(null);
+  const tokenBalances: Record<string, Record<string, bigint>> = Object.create(null);
   const res: (TxTransfers & Balances)[] = [];
   for (const t of transfers) {
     for (const it of t.transfers) {
-      if (it.from) {
-        if (balances[it.from] === undefined) balances[it.from] = _0n;
-        balances[it.from] -= it.value;
-      }
-      if (it.to) {
-        if (balances[it.to] === undefined) balances[it.to] = _0n;
-        balances[it.to] += it.value;
-      }
+      if (it.from) addBalance(balances, it.from, -it.value);
+      if (it.to) addBalance(balances, it.to, it.value);
     }
     for (const tt of t.tokenTransfers) {
-      // Inherited record keys must become safe own data properties before lookup. In particular,
-      // assigning "__proto__" directly would invoke Object.prototype's legacy setter.
-      if (tt.contract in Object.prototype) {
-        if (!Object.hasOwn(tokenBalances, tt.contract)) {
-          Object.defineProperty(tokenBalances, tt.contract, {
-            value: {},
-            writable: true,
-            enumerable: true,
-            configurable: true,
-          });
-        }
-      } else if (!tokenBalances[tt.contract]) tokenBalances[tt.contract] = {};
+      if (!Object.hasOwn(tokenBalances, tt.contract)) {
+        tokenBalances[tt.contract] = Object.create(null);
+      }
       const token = tokenBalances[tt.contract];
-      if (tt.from) {
-        if (token[tt.from] === undefined) token[tt.from] = _0n;
-        token[tt.from] -= tt.value;
-      }
-      if (tt.to) {
-        if (token[tt.to] === undefined) token[tt.to] = _0n;
-        token[tt.to] += tt.value;
-      }
+      if (tt.from) addBalance(token, tt.from, -tt.value);
+      if (tt.to) addBalance(token, tt.to, tt.value);
+    }
+    const tokenBalancesCopy: Record<string, Record<string, bigint>> = {};
+    for (const [k, v] of Object.entries(tokenBalances)) {
+      setOwn(tokenBalancesCopy, k, cloneRecord(v));
     }
     // Keep caller transactions immutable; only the derived snapshot annotations are new.
     res.push({
@@ -1066,11 +1070,9 @@ export function calcTransfersDiff(transfers: TxTransfers[]): (TxTransfers & Bala
       transfers: t.transfers.map((transfer) => ({ ...transfer })),
       tokenTransfers: t.tokenTransfers.map((transfer) => ({ ...transfer })),
       info: { ...t.info, log: t.info.log.slice() },
-      balances: { ...balances },
+      balances: cloneRecord(balances),
       // deep copy
-      tokenBalances: Object.fromEntries(
-        Object.entries(tokenBalances).map(([k, v]) => [k, { ...v }])
-      ),
+      tokenBalances: tokenBalancesCopy,
     });
   }
   return res;

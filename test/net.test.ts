@@ -1705,4 +1705,34 @@ describe('Net', () => {
   });
 });
 
+
+it('calcTransfersDiff handles Object.prototype keys in transfer addresses', () => {
+  const [res] = calcTransfersDiff([
+    {
+      hash: 'tx-proto',
+      transfers: [
+        { from: 'constructor', to: 'toString', value: 3n },
+        { to: '__proto__', value: 5n },
+      ],
+      tokenTransfers: [
+        {
+          contract: '__proto__',
+          from: 'valueOf',
+          to: 'toString',
+          value: 7n,
+          decimals: 6,
+        },
+      ],
+      reverted: false,
+      info: { raw: '', log: [], fee: 0n },
+    },
+  ]);
+  deepStrictEqual(res.balances.constructor, -3n);
+  deepStrictEqual(res.balances.toString, 3n);
+  deepStrictEqual(Object.getOwnPropertyDescriptor(res.balances, '__proto__')?.value, 5n);
+  const protoToken = Object.getOwnPropertyDescriptor(res.tokenBalances, '__proto__')?.value;
+  deepStrictEqual(protoToken.valueOf, -7n);
+  deepStrictEqual(protoToken.toString, 7n);
+});
+
 it.runWhen(import.meta.url);
